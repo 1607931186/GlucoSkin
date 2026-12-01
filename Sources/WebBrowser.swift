@@ -1,17 +1,14 @@
-import SafariServices
 import UIKit
 import WebKit
 
-/// 一个尽量"不挡路"的浏览器：加载站点、留住登录态、处理新窗口/附件/外链。
+/// 纯浏览壳：网页铺满整屏，不放任何工具条。
+/// 返回/前进靠侧滑手势，刷新靠下拉，出错时才有可点的重试条。
 final class WebViewController: UIViewController {
 
     private var webView: WKWebView!
-    private let toolbar = UIToolbar()
     private let progressView = UIProgressView(progressViewStyle: .bar)
     private let errorButton = UIButton(type: .system)
 
-    private var backItem: UIBarButtonItem!
-    private var forwardItem: UIBarButtonItem!
     private var downloads: [ObjectIdentifier: URL] = [:]
     private var observations: [NSKeyValueObservation] = []
 
@@ -21,9 +18,15 @@ final class WebViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
         buildWebView()
-        buildToolbar()
         buildErrorButton()
         loadStartURL()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        // iPhone Duo 展开 / 折叠、内外屏切换、横竖屏旋转都会改窗口尺寸：
+        // 让 WebView 与进度条重新贴合一次，避免残留上一块屏的宽度。
+        webView.setNeedsLayout()
     }
 
     // MARK: - 搭建
@@ -57,11 +60,13 @@ final class WebViewController: UIViewController {
         view.addSubview(web)
         view.addSubview(progressView)
 
+        // 铺满整屏：不贴安全区，横向纵向都吃满面板（Duo 展开后就是 7.6 吋那块）
         NSLayoutConstraint.activate([
-            web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            web.topAnchor.constraint(equalTo: view.topAnchor),
             web.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             web.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            progressView.topAnchor.constraint(equalTo: web.topAnchor),
+            web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            progressView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             progressView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             progressView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
@@ -74,44 +79,9 @@ final class WebViewController: UIViewController {
                 self.progressView.isHidden = value >= 0.999
             }
         })
-        observations.append(web.observe(\.canGoBack, options: [.new]) { [weak self] web, _ in
-            DispatchQueue.main.async { self?.backItem.isEnabled = web.canGoBack }
-        })
-        observations.append(web.observe(\.canGoForward, options: [.new]) { [weak self] web, _ in
-            DispatchQueue.main.async { self?.forwardItem.isEnabled = web.canGoForward }
-        })
     }
 
-    private func buildToolbar() {
-        toolbar.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(toolbar)
-
-        backItem = UIBarButtonItem(image: UIImage(systemName: "chevron.backward"),
-                                   style: .plain, target: self, action: #selector(goBack))
-        forwardItem = UIBarButtonItem(image: UIImage(systemName: "chevron.forward"),
-                                      style: .plain, target: self, action: #selector(goForward))
-        let reloadItem = UIBarButtonItem(image: UIImage(systemName: "arrow.clockwise"),
-                                         style: .plain, target: self, action: #selector(reloadPage))
-        let safariItem = UIBarButtonItem(image: UIImage(systemName: "safari"),
-                                         style: .plain, target: self, action: #selector(openInSafari))
-        let shareItem = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"),
-                                        style: .plain, target: self, action: #selector(sharePage))
-
-        backItem.isEnabled = false
-        forwardItem.isEnabled = false
-
-        let flexible = { UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil) }
-        toolbar.items = [backItem, flexible(), forwardItem, flexible(),
-                         reloadItem, flexible(), safariItem, flexible(), shareItem]
-
-        NSLayoutConstraint.activate([
-            toolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            toolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            toolbar.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
-            webView.bottomAnchor.constraint(equalTo: toolbar.topAnchor),
-        ])
-    }
-
+    /// 只在加载失败时出现，平时完全看不见
     private func buildErrorButton() {
         errorButton.translatesAutoresizingMaskIntoConstraints = false
         errorButton.isHidden = true
@@ -123,9 +93,9 @@ final class WebViewController: UIViewController {
         view.addSubview(errorButton)
 
         NSLayoutConstraint.activate([
-            errorButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            errorButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-            errorButton.bottomAnchor.constraint(equalTo: toolbar.topAnchor, constant: -10),
+            errorButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            errorButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+            errorButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16),
             errorButton.heightAnchor.constraint(equalToConstant: 40),
         ])
     }
@@ -139,20 +109,10 @@ final class WebViewController: UIViewController {
         webView.load(request)
     }
 
-    // MARK: - 动作
+    // MARK: - 动作（只留下拉刷新与错误重试）
 
     @objc private func pulledToRefresh() {
         webView.reload()
-    }
-
-    @objc private func goBack() {
-        guard webView.canGoBack else { return }
-        webView.goBack()
-    }
-
-    @objc private func goForward() {
-        guard webView.canGoForward else { return }
-        webView.goForward()
     }
 
     @objc private func reloadPage() {
@@ -164,23 +124,10 @@ final class WebViewController: UIViewController {
         }
     }
 
-    @objc private func openInSafari() {
-        let target = webView.url ?? AppConfig.startURL
-        let safari = SFSafariViewController(url: target)
-        safari.dismissButtonStyle = .done
-        safari.preferredControlTintColor = UIColor(red: 0.0, green: 0.54, blue: 0.50, alpha: 1.0)
-        present(safari, animated: true)
-    }
-
-    @objc private func sharePage() {
-        guard let url = webView.url else { return }
-        presentShare(with: [url])
-    }
-
     private func presentShare(with items: [Any]) {
         let activity = UIActivityViewController(activityItems: items, applicationActivities: nil)
-        activity.popoverPresentationController?.sourceView = toolbar
-        activity.popoverPresentationController?.sourceRect = toolbar.bounds
+        activity.popoverPresentationController?.sourceView = view
+        activity.popoverPresentationController?.sourceRect = view.bounds
         present(activity, animated: true)
     }
 
@@ -202,8 +149,6 @@ extension WebViewController: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         webView.scrollView.refreshControl?.endRefreshing()
-        backItem.isEnabled = webView.canGoBack
-        forwardItem.isEnabled = webView.canGoForward
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
