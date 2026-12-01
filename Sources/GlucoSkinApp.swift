@@ -28,6 +28,11 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.18), value: lock.isLocked)
+        .onAppear {
+            if lock.isLocked {
+                lock.unlock()
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             lock.handle(phase)
         }
