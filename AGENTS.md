@@ -24,5 +24,6 @@ Assets.xcassets/AppIcon      App 图标（1024 单尺寸）
 ## 约定
 
 - 只支持 iPhone、iOS 18+，不接 Catalyst。
+- **CI 必须用 `xcode-27` 镜像 + Xcode 27.1+（iOS 27.1 SDK）**：target 机器是 iPhone Duo，低版本 SDK 会被当兼容模式；workflow 里有版本断言，不达标直接失败。
 - 判空/失败要给出可点的「重试」入口，不要让人对着白屏。
 - 任何新加的跳转逻辑，先保证登录流程不被拦（宁可少拦，也不要拦断 SSO）。

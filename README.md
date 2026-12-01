@@ -16,6 +16,9 @@
 | 隐私遮挡 | 切到后台时盖一层黑幕，任务切换器里看不到血糖数字 |
 | 门禁 | 启动、或切后台超过 60 秒回来，要求 Face ID / 指纹 / 密码；设备没设密码时自动放行 |
 
+> 编译环境：GitHub Actions `xcode-27` 镜像，**Xcode 27.1+（iOS 27.1 SDK）**。
+> iPhone Duo 这类新机型要用 27.1 以上的 SDK 打包才会原生分辨率显示，低版本 SDK 编的包在 Duo 上会被当作兼容模式。
+
 ## 拿包（不需要 Mac）
 
 CI 只产**未签名 IPA**，签名在你手机上完成：
@@ -47,6 +50,8 @@ static let relockAfter: TimeInterval = 60
    但设备本身请设好密码、别随手借人。
 
 ## 本地构建（有 Mac 时）
+
+需要 Xcode 27.1 或更新（iOS 27.1 SDK）。
 
 ```bash
 brew install xcodegen

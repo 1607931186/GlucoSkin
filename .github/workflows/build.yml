@@ -24,21 +24,37 @@ env:
 jobs:
   build:
     name: Build unsigned IPA
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 40
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select newest stable Xcode
+      # iPhone Duo（iOS 27.1）要原生跑，就得用 Xcode 27.1 或更新的 SDK 编译
+      - name: Select Xcode 27.1+
         run: |
-          XCAPP="$(ls -d /Applications/Xcode*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1 || true)"
-          if [ -z "$XCAPP" ]; then
-            XCAPP="$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          XCAPP="/Applications/Xcode_27.1.app"
+          if [ ! -d "$XCAPP" ]; then
+            # 没有 27.1 就退到最新的 27.x
+            XCAPP="$(ls -d /Applications/Xcode_27.*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1 || true)"
           fi
+          test -n "$XCAPP" || { echo "::error::no Xcode 27.x on this runner"; exit 1; }
           echo "Using $XCAPP"
           sudo xcode-select -s "$XCAPP"
-          xcodebuild -version
+
+          VERSION="$(xcodebuild -version | head -1 | awk '{print $2}')"
+          echo "xcodebuild version: $VERSION"
+          MAJOR="${VERSION%%.*}"
+          REST="${VERSION#*.}"
+          MINOR="${REST%%.*}"
+          if [ "$MAJOR" -lt 27 ]; then
+            echo "::error::need Xcode 27.1+, got $VERSION"; exit 1
+          fi
+          if [ "$MAJOR" -eq 27 ] && [ "$MINOR" -lt 1 ]; then
+            echo "::error::need Xcode 27.1+, got $VERSION"; exit 1
+          fi
+          echo "XCODE_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "XCODE_PATH=$XCAPP" >> "$GITHUB_ENV"
 
       - name: Install XcodeGen
         run: |
@@ -75,6 +91,14 @@ jobs:
 
           plutil -p "out/Payload/${SCHEME}.app/Info.plist" \
             | grep -E 'CFBundleIdentifier|CFBundleExecutable|CFBundleVersion|CFBundleDisplayName' || true
+
+          # 编译 SDK 证据：iPhone Duo 要 iOS 27.1 SDK 编出来的包才原生显示
+          echo "--- built with ---"
+          xcodebuild -version | head -1
+          plutil -p "out/Payload/${SCHEME}.app/Info.plist" \
+            | grep -E 'DTSDKName|DTPlatformVersion|MinimumOSVersion|DTXcode' || true
+          otool -l "out/Payload/${SCHEME}.app/${SCHEME}" | grep -A4 'LC_BUILD_VERSION' || true
+
           echo "--- icon ---"
           ls -la "out/Payload/${SCHEME}.app/AppIcon60x60@2x.png" 2>/dev/null || echo "(icon rendered at install time)"
           unzip -l "${SCHEME}-unsigned.ipa" | head -20
@@ -99,19 +123,20 @@ jobs:
   preview:
     name: Simulator screenshot
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 40
     continue-on-error: true
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select newest stable Xcode
+      - name: Select Xcode 27.1
         run: |
-          XCAPP="$(ls -d /Applications/Xcode*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1 || true)"
-          if [ -z "$XCAPP" ]; then
-            XCAPP="$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          XCAPP="/Applications/Xcode_27.1.app"
+          if [ ! -d "$XCAPP" ]; then
+            XCAPP="$(ls -d /Applications/Xcode_27.*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1 || true)"
           fi
+          test -n "$XCAPP" || { echo "::error::no Xcode 27.x on this runner"; exit 1; }
           sudo xcode-select -s "$XCAPP"
           xcodebuild -version
 
@@ -134,14 +159,21 @@ jobs:
       - name: Boot simulator, install, screenshot
         run: |
           set -euo pipefail
+          # 优先用 iPhone Duo 模拟器（就是主人这台机器），没有就退到任意 iPhone
           UDID=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
           data = json.load(sys.stdin)["devices"]
+          pick = None
+          fallback = None
           for runtime in sorted(data):
               for device in data[runtime]:
-                  if "iPhone" in device["name"]:
-                      print(device["udid"])
-                      raise SystemExit
+                  name = device["name"]
+                  if "Duo" in name and pick is None:
+                      pick = device["udid"]
+                  elif "iPhone" in name and fallback is None:
+                      fallback = device["udid"]
+          if pick or fallback:
+              print(pick or fallback)
           ')
           test -n "$UDID" || { echo "::error::no iPhone simulator found"; exit 1; }
           echo "Simulator: $UDID"
