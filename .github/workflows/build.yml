@@ -42,8 +42,10 @@ jobs:
           echo "Using $XCAPP"
           sudo xcode-select -s "$XCAPP"
 
-          VERSION="$(xcodebuild -version | head -1 | awk '{print $2}')"
-          echo "xcodebuild version: $VERSION"
+          # 不能写 `xcodebuild -version | head -1`：Xcode 27 的 xcodebuild 遇到 SIGPIPE 会抛异常崩掉
+          xcodebuild -version > /tmp/xcode-version.txt 2>&1 || true
+          cat /tmp/xcode-version.txt
+          VERSION="$(awk '/^Xcode /{print $2}' /tmp/xcode-version.txt | tail -1)"
           MAJOR="${VERSION%%.*}"
           REST="${VERSION#*.}"
           MINOR="${REST%%.*}"
@@ -94,14 +96,16 @@ jobs:
 
           # 编译 SDK 证据：iPhone Duo 要 iOS 27.1 SDK 编出来的包才原生显示
           echo "--- built with ---"
-          xcodebuild -version | head -1
+          xcodebuild -version > /tmp/xcode-version.txt 2>&1 || true
+          cat /tmp/xcode-version.txt
           plutil -p "out/Payload/${SCHEME}.app/Info.plist" \
             | grep -E 'DTSDKName|DTPlatformVersion|MinimumOSVersion|DTXcode' || true
           otool -l "out/Payload/${SCHEME}.app/${SCHEME}" | grep -A4 'LC_BUILD_VERSION' || true
 
           echo "--- icon ---"
           ls -la "out/Payload/${SCHEME}.app/AppIcon60x60@2x.png" 2>/dev/null || echo "(icon rendered at install time)"
-          unzip -l "${SCHEME}-unsigned.ipa" | head -20
+          unzip -l "${SCHEME}-unsigned.ipa" > /tmp/ipa-list.txt
+          head -20 /tmp/ipa-list.txt
           echo "IPA size: $(du -h "${SCHEME}-unsigned.ipa" | cut -f1)"
 
       - name: Upload IPA artifact
@@ -138,7 +142,8 @@ jobs:
           fi
           test -n "$XCAPP" || { echo "::error::no Xcode 27.x on this runner"; exit 1; }
           sudo xcode-select -s "$XCAPP"
-          xcodebuild -version
+          xcodebuild -version > /tmp/xcode-version.txt 2>&1 || true
+          cat /tmp/xcode-version.txt
 
       - name: Generate Xcode project
         run: |
