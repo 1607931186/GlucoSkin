@@ -1,0 +1,48 @@
+name: GlucoSkin
+
+options:
+  bundleIdPrefix: com.yinuoma
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+
+targets:
+  GlucoSkin:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+        excludes:
+          - Info.plist
+      - path: Assets.xcassets
+    settings:
+      base:
+        # 用你自己的证书签名时，这个 bundle id 可以随便改
+        PRODUCT_BUNDLE_IDENTIFIER: com.yinuoma.glucoskin
+        INFOPLIST_FILE: Sources/Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: "NO"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # 未签名构建：CI 只产未签名包，签名在设备端完成
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGNING_ALLOWED: "NO"
+        DEVELOPMENT_TEAM: ""
+
+schemes:
+  GlucoSkin:
+    build:
+      targets:
+        GlucoSkin: all
+    run:
+      config: Debug
+    archive:
+      config: Release

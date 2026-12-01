@@ -1,0 +1,9 @@
+# 构建产物 / 本地生成物
+build/
+build-sim/
+out/
+*.ipa
+*.xcodeproj
+*.xcworkspace
+DerivedData/
+.DS_Store
