@@ -15,6 +15,9 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
+            Color(uiColor: .systemBackground)
+                .ignoresSafeArea(.container)
+
             WebShell()
 
             if lock.isLocked {

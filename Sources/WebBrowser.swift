@@ -1,7 +1,7 @@
 import UIKit
 import WebKit
 
-/// 纯浏览壳：网页铺满整屏，不放任何工具条。
+/// 纯浏览壳：网页填满 SwiftUI 提供的可用区域，不放任何工具条。
 /// 返回/前进靠侧滑手势，刷新靠下拉，出错时才有可点的重试条。
 final class WebViewController: UIViewController {
 
@@ -37,6 +37,7 @@ final class WebViewController: UIViewController {
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
+        configuration.userContentController.addUserScript(PatientOverviewLayout.userScript)
 
         let web = WKWebView(frame: .zero, configuration: configuration)
         web.translatesAutoresizingMaskIntoConstraints = false
@@ -60,7 +61,7 @@ final class WebViewController: UIViewController {
         view.addSubview(web)
         view.addSubview(progressView)
 
-        // 铺满整屏：不贴安全区，横向纵向都吃满面板（Duo 展开后就是 7.6 吋那块）
+        // 填满控制器的可用区域，由 SwiftUI 根视图绘制安全区背景。
         NSLayoutConstraint.activate([
             web.topAnchor.constraint(equalTo: view.topAnchor),
             web.leadingAnchor.constraint(equalTo: view.leadingAnchor),
